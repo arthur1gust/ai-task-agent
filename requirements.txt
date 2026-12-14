@@ -1,0 +1,8 @@
+langchain>=1,<2
+langgraph>=1,<2
+langsmith>=0.4,<1
+langchain-groq>=1,<2
+pydantic>=2.7,<3
+python-dotenv>=1,<2
+
+langchain-core>=1,<2
