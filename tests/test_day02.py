@@ -90,7 +90,10 @@ class ToolLogicTests(unittest.TestCase):
         self.assertEqual(state.observations, [])
         self.assertIsNone(after.pending_observation)
         self.assertEqual(after.history[-1]["role"], "tool")
-        self.assertEqual(finalize(after), {"final_answer": "2+2 = 4", "status": "completed"})
+        final = finalize(after)
+        self.assertEqual(final["final_answer"], "2+2 = 4")
+        self.assertEqual(final["status"], "completed")
+        self.assertEqual(final["stop_reason"], "plan_completed")
 
 
 @unittest.skipUnless(importlib.util.find_spec("langchain_core"), "Install LangChain for actual tool integration")

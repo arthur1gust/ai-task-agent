@@ -86,8 +86,8 @@ class MultiStepGraphTests(unittest.TestCase):
         self.assertEqual(state.current_step, 2)
         self.assertEqual([o.tool for o in state.observations], ["text_search", "read_local_file"])
         self.assertEqual(state.observations[0].result.matches[0].filename, state.observations[1].result.filename)
-        self.assertEqual([e.event for e in state.trace], ["plan", "action", "observation", "action", "observation"])
-        self.assertEqual([e.step for e in state.trace], [0, 1, 1, 2, 2])
+        self.assertEqual([e.event for e in state.trace], ["plan", "action", "observation", "action", "observation", "stop"])
+        self.assertEqual([e.step for e in state.trace], [0, 1, 1, 2, 2, 2])
         self.assertIn("report.txt:2", state.final_answer)
         self.assertIn("Файл report.txt", state.final_answer)
 
@@ -121,7 +121,7 @@ class MultiStepGraphTests(unittest.TestCase):
         state = self.run_agent(self.graph, "Посчитай 2+2")
         self.assertEqual(len(state.plan), 1)
         self.assertEqual(len(state.observations), 1)
-        self.assertEqual(len(state.trace), 3)
+        self.assertEqual(len(state.trace), 4)
 
 
 if __name__ == "__main__":

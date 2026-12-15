@@ -1,0 +1,10 @@
+[
+  {"goal": "Посчитай 2+2; затем посчитай 3*4", "max_steps": 2, "expected_stop_reason": "plan_completed"},
+  {"goal": "Посчитай 2+2; затем посчитай 3*4", "max_steps": 1, "expected_stop_reason": "step_limit"},
+  {"goal": "Посчитай 2+2; затем посчитай 1/0; затем посчитай 3*4", "max_steps": 5, "expected_stop_reason": "tool_error"},
+  {"goal": "Посчитай", "max_steps": 5, "expected_stop_reason": "bad_arguments"},
+  {"goal": "Прочитай файл missing-day05.txt", "max_steps": 5, "expected_stop_reason": "tool_error"},
+  {"goal": "Посчитай 2+2; затем посчитай 2+2; затем посчитай 2+2; затем посчитай 3*4", "max_steps": 5, "expected_stop_reason": "no_progress"},
+  {"goal": "Найди missing-zz-day05, затем прочитай найденный файл", "max_steps": 5, "expected_stop_reason": "clarification_required"},
+  {"goal": "Посчитай 2+2; затем посчитай 2+2; затем посчитай 3*4", "max_steps": 5, "expected_stop_reason": "plan_completed"}
+]

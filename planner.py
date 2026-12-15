@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from prompts import PLAN_SYSTEM, PLANNER_SYSTEM
 from schemas import AgentState, NextAction, Plan
-from tool_schemas import SearchOutput
+from memory import latest_search, planning_memory
 from settings import groq_model_name
 
 Planner = Callable[[str], NextAction]
@@ -44,12 +44,10 @@ def offline_plan(goal: str) -> Plan:
 def offline_choose_action(state: AgentState, step: str) -> NextAction:
     # This step depends on the actual search observation, not a hardcoded filename.
     if re.search(r"(?:найденн\w*\s+файл|found file)", step, flags=re.I):
-        for obs in reversed(state.observations):
-            if obs.ok and isinstance(obs.result, SearchOutput):
-                if obs.result.matches:
-                    return NextAction(action="read_file", instruction="Прочитать первый найденный файл.",
-                                      tool_args={"filename": obs.result.matches[0].filename})
-                break
+        result = latest_search(state)
+        if result is not None and result.matches:
+            return NextAction(action="read_file", instruction="Прочитать первый найденный файл.",
+                              tool_args={"filename": result.matches[0].filename})
         return NextAction(action="clarify", instruction="Поиск не вернул файл для чтения.")
     return offline_planner(step)
 
@@ -76,7 +74,7 @@ def create_live_planner() -> WorkflowPlanner:
     def choose_action(state: AgentState, step: str) -> NextAction:
         context = json.dumps({"goal": state.goal, "plan": state.plan,
                               "current_plan_step": step, "step_number": state.current_step + 1,
-                              "observations": [o.model_dump(mode="json") for o in state.observations]},
+                              "working_memory": planning_memory(state)},
                              ensure_ascii=False)
         response = bound.invoke([SystemMessage(content=PLANNER_SYSTEM), HumanMessage(content=context)])
         if response.invalid_tool_calls:
