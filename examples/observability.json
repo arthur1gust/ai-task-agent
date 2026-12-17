@@ -1,0 +1,5 @@
+[
+  {"name":"success_search_read","goal":"Найди LangGraph, затем прочитай найденный файл.","max_steps":5,"expected_stop_reason":"plan_completed","expected_outcome":"success"},
+  {"name":"partial_step_limit","goal":"Посчитай 2+2; затем посчитай 3*4","max_steps":1,"expected_stop_reason":"step_limit","expected_outcome":"partial"},
+  {"name":"error_division_zero","goal":"Посчитай 1/0","max_steps":5,"expected_stop_reason":"tool_error","expected_outcome":"error"}
+]

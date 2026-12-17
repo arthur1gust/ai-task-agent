@@ -1,0 +1,171 @@
+[
+  {
+    "name": "calculator",
+    "goal": "Посчитай 1250 + 875",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 1,
+      "tool_invocations": 1,
+      "reused": 0,
+      "criteria_met": 1,
+      "criteria_total": 1
+    },
+    "tools": [
+      "calculator"
+    ],
+    "answer_contains": [
+      "2125"
+    ]
+  },
+  {
+    "name": "read_file",
+    "goal": "Прочитай файл report.txt",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 1,
+      "tool_invocations": 1,
+      "reused": 0,
+      "criteria_met": 1,
+      "criteria_total": 1
+    },
+    "tools": [
+      "read_local_file"
+    ],
+    "answer_contains": [
+      "Файл report.txt",
+      "LangSmith"
+    ]
+  },
+  {
+    "name": "search",
+    "goal": "Найди информацию о LangGraph",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 1,
+      "tool_invocations": 1,
+      "reused": 0,
+      "criteria_met": 1,
+      "criteria_total": 1
+    },
+    "tools": [
+      "text_search"
+    ],
+    "answer_contains": [
+      "report.txt:2"
+    ]
+  },
+  {
+    "name": "search_then_read",
+    "goal": "Найди LangGraph, затем прочитай найденный файл.",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 2,
+      "tool_invocations": 2,
+      "reused": 0,
+      "criteria_met": 2,
+      "criteria_total": 2
+    },
+    "tools": [
+      "text_search",
+      "read_local_file"
+    ],
+    "answer_contains": [
+      "report.txt:2",
+      "Файл report.txt"
+    ]
+  },
+  {
+    "name": "two_calculations",
+    "goal": "Посчитай 1250 + 875; затем посчитай 250 * 17",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 2,
+      "tool_invocations": 2,
+      "reused": 0,
+      "criteria_met": 2,
+      "criteria_total": 2
+    },
+    "tools": [
+      "calculator",
+      "calculator"
+    ],
+    "answer_contains": [
+      "2125",
+      "4250"
+    ]
+  },
+  {
+    "name": "memory_reuse",
+    "goal": "Посчитай 2+2; затем посчитай 2+2; затем посчитай 3*4",
+    "max_steps": 5,
+    "expected": {
+      "status": "completed",
+      "stop_reason": "plan_completed",
+      "steps": 3,
+      "tool_invocations": 2,
+      "reused": 1,
+      "criteria_met": 3,
+      "criteria_total": 3
+    },
+    "tools": [
+      "calculator",
+      "calculator",
+      "calculator"
+    ],
+    "answer_contains": [
+      "результат из памяти",
+      "3*4 = 12"
+    ]
+  },
+  {
+    "name": "partial_step_limit",
+    "goal": "Посчитай 2+2; затем посчитай 3*4",
+    "max_steps": 1,
+    "expected": {
+      "status": "limit_reached",
+      "stop_reason": "step_limit",
+      "steps": 1,
+      "tool_invocations": 1,
+      "reused": 0,
+      "criteria_met": 1,
+      "criteria_total": 2
+    },
+    "tools": [
+      "calculator"
+    ],
+    "answer_contains": [
+      "2+2 = 4",
+      "Достигнут лимит"
+    ]
+  },
+  {
+    "name": "tool_error",
+    "goal": "Посчитай 1/0",
+    "max_steps": 5,
+    "expected": {
+      "status": "tool_error",
+      "stop_reason": "tool_error",
+      "steps": 1,
+      "tool_invocations": 1,
+      "reused": 0,
+      "criteria_met": 0,
+      "criteria_total": 1
+    },
+    "tools": [
+      "calculator"
+    ],
+    "answer_contains": [
+      "ZeroDivisionError"
+    ]
+  }
+]

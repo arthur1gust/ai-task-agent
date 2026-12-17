@@ -58,6 +58,9 @@ class DoneCriterion(BaseModel):
 
 
 class StateSnapshot(BaseModel):
+    elapsed_ms: float = Field(default=0, ge=0)
+    tool_invocations: int = Field(default=0, ge=0)
+    tool_dispatch: Literal["called", "reused", "rejected", "not_invoked"] | None = None
     node: str
     step: int
     status: str

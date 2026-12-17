@@ -1,5 +1,7 @@
 """Compact working memory, evidence references and graph-step snapshots."""
 import json
+import logging
+from time import perf_counter
 from functools import wraps
 from typing import Any
 
@@ -105,9 +107,28 @@ def with_snapshot(name, node):
     """Record the state AFTER each actual graph node, not a separate fake loop."""
     @wraps(node)
     def wrapped(state: AgentState) -> dict:
-        update = node(state)
+        logger = logging.getLogger(__name__)
+        logger.info("node_start: node=%s step_before=%s", name, state.current_step)
+        started = perf_counter()
+        try:
+            update = node(state)
+        except Exception as exc:
+            logger.error("node_error: node=%s step=%s error_type=%s", name, state.current_step, type(exc).__name__)
+            raise
+        elapsed = round((perf_counter() - started) * 1000, 3)
         after = state.model_copy(update=update)
-        snapshot = StateSnapshot(node=name, step=after.current_step, status=after.status,
+        dispatch = None
+        if name == "acting":
+            if after.pending_reuse_index is not None:
+                dispatch = "reused"
+            elif after.tool_invocations > state.tool_invocations:
+                dispatch = "called"
+            elif after.stop_reason == "bad_arguments":
+                dispatch = "rejected"
+            else:
+                dispatch = "not_invoked"
+        snapshot = StateSnapshot(node=name, elapsed_ms=elapsed,
+                                 tool_invocations=after.tool_invocations, tool_dispatch=dispatch, step=after.current_step, status=after.status,
                                  observations=len(after.observations), tool_results=len(after.tool_results),
                                  notes=len(after.notes), last_note=after.notes[-1] if after.notes else None,
                                  criteria_met=sum(c.status == "met" for c in after.done_criteria),
@@ -116,5 +137,9 @@ def with_snapshot(name, node):
                                  pending_reuse=after.pending_reuse_index is not None,
                                  next_action=after.next_action.action if after.next_action else None,
                                  no_progress_streak=after.no_progress_streak, stop_reason=after.stop_reason)
+        logger.info("updated_state: node=%s step=%s status=%s observations=%s tool_results=%s notes=%s criteria=%s/%s calls=%s dispatch=%s stop=%s elapsed_ms=%.3f",
+                    name, snapshot.step, snapshot.status, snapshot.observations,
+                    snapshot.tool_results, snapshot.notes, snapshot.criteria_met, snapshot.criteria_total,
+                    snapshot.tool_invocations, snapshot.tool_dispatch, snapshot.stop_reason, elapsed)
         return {**update, "state_trace": [*state.state_trace, snapshot]}
     return wrapped

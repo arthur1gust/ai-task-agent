@@ -1,121 +1,193 @@
-# Agents — Day 5: Guardrails, stopping logic и защита от циклов
+# AI Task Execution Agent
 
-Продолжение Day 1–4. Task Execution Agent на Python, LangChain, LangGraph, Pydantic и Groq. LangSmith опционален. Граф и три инструмента сохранены; сохранены рабочая память и снимки состояния; добавлены явная политика остановки, предварительная валидация аргументов и детектор отсутствия новых результатов.
+Учебный single-agent mini-product: Python, LangChain, LangGraph, LangSmith, Pydantic и Groq. Агент принимает задачу на естественном языке, строит план, выбирает и вызывает инструменты, сохраняет результаты в рабочей памяти, проходит управляемый граф и возвращает ответ с причиной завершения и трассировкой. Это локальный CLI, а не автономная production-платформа.
 
-## Архитектура
+## Быстрый запуск (Windows / PowerShell)
 
-```mermaid
-graph TD
-  START --> planning
-  planning -->|tool| acting
-  planning -->|уточнение, лимит или ошибка планирования| finalize
-  acting -->|новый вызов или reuse| observation
-  observation -->|успех, есть шаги, нет stop_reason| planning
-  observation -->|stop_reason установлен| finalize
-  finalize --> END
+Для нового клона проекта:
+
+```powershell
+git clone https://github.com/arthur1gust/ai-task-agent.git
+cd ai-task-agent
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-- `planning`: строит план и `done_criteria` один раз, выбирает действие с учётом актуальной рабочей памяти. Live использует structured output и native tool calling через LangChain; offline использует правила Python.
-- `acting`: проверяет ключ вызова в `tool_results`. При совпадении возвращает существующий успешный observation, иначе вызывает настоящий LangChain tool через `invoke(args)` и валидирует выход.
-- `observation`: записывает новый результат или ссылку на уже полученный, обновляет `notes`, `tool_results`, `done_criteria`, `history` и `trace`, очищает временные поля.
-- `finalize`: форматирует результаты по шагам, в том числе переиспользованные и частичные; сообщает о лимите и ошибках.
-- `memory.with_snapshot` оборачивает каждый настоящий узел графа, добавляя компактный `StateSnapshot` после выполнения. Это отдельный `state_trace`, не подмена исполнения графа.
+Рекомендуется Python 3.11 или 3.12. Для существующего проекта достаточно распаковать `agents_day07_update.zip` поверх дня 6, предварительно сохранив свои изменения. Архив не заменяет `.env`, `.git`, `.venv` и данные. Новых зависимостей нет.
 
-## Working memory
+### Offline: без API-ключей и внешних запросов
 
-| Поле | Назначение |
+```powershell
+python main.py --offline --demo
+python main.py --final-demo
+python -m unittest discover -s tests -v
+python main.py --guardrails-demo
+python main.py --observability-demo
+```
+
+Offline использует настоящий LangGraph и LangChain tools с детерминированным планировщиком вместо LLM. Ожидаются `Final demo: 8/8 passed`, `Guardrails demo: 8/8 passed`, `Observability demo: 3/3 passed` и `Ran 90 tests` / `OK` без пропусков при установленных зависимостях. `--final-demo` возвращает ненулевой exit code, если хотя бы одна проверка не пройдена. Все три диагностические команды автоматически работают offline; финальная и observability demo сохраняют по одному JSON на запуск в `traces/`.
+
+### Live: Groq и опциональный LangSmith
+
+Если `.env` ещё нет, выполни `Copy-Item .env.example .env`. Существующий файл не перезаписывай. Заполни его:
+
+```dotenv
+GROQ_API_KEY=your_groq_key
+GROQ_MODEL=openai/gpt-oss-20b
+LANGSMITH_TRACING=false
+LANGSMITH_API_KEY=
+LANGSMITH_PROJECT=ai-task-agent
+```
+
+```powershell
+python main.py --goal "Найди LangGraph, затем прочитай найденный файл." --trace-dir traces
+python main.py --demo
+```
+
+Для облачной трассировки создай API key на https://smith.langchain.com/ и задай `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` и `LANGSMITH_PROJECT=ai-task-agent` в `.env`. Если требуется, укажи настройки workspace/endpoint из `.env.example`. Переменные окружения имеют приоритет над `.env`. Не запускай с `--offline`, иначе облачная трассировка отключается. Код использует нативное трассирование LangChain/LangGraph и передаёт run ID, имя `ai-task-agent`, tags и metadata. После запуска открой указанный tracing project в LangSmith и сравни идентификатор и последовательность узлов с локальным JSON. Включённый флаг сам по себе не гарантирует доставку trace. Отсутствие LangSmith не мешает offline-демо; при включённом флаге ключ обязателен.
+
+> Безопасность: `.env` и `traces/` исключены из Git. Используй учебные документы: в логах, локальном state, Groq и LangSmith могут присутствовать данные пользователя и содержимое файлов. Не передавай секреты в goal или документы. Настроенные credentials не экспортируются специально, но произвольные входные данные не очищаются автоматически.
+
+## CLI
+
+| Команда/параметр | Назначение |
 |---|---|
-| `observations` | Полные результаты вызовов и отклонённых аргументов, включая ошибки; повторный результат не дублируется |
-| `tool_results` | Индекс успешных результатов: ключ tool + валидированные аргументы, ссылка `observation_index`, summary, last_used_step |
-| `notes` | Последние 8 кратких заметок по 300 символов |
-| `done_criteria` | По одному критерию выполнения инструмента на шаг плана: pending / met / failed, ссылка на результат, reused |
-| `state_trace` | Снимки после каждого узла: статус, количества результатов и заметок, выполненные критерии, временный результат и reuse |
-| `pending_reuse_index` | Временная ссылка на результат из памяти, очищается после observation |
+| `--goal "..."` | Одна пользовательская задача |
+| `--demo` | 6 обычных demo-задач, по умолчанию live |
+| `--offline` | Rule-based planner, без Groq и LangSmith |
+| `--final-demo` | 8 offline acceptance-сценариев с проверкой результатов и trace |
+| `--guardrails-demo` | 8 offline сценариев остановки и ошибок |
+| `--observability-demo` | 3 offline диагностических сценария |
+| `--graph` | Mermaid-схема настоящего графа |
+| `--max-steps N` | Бюджет шагов (1–100, по умолчанию 5); диагностические fixtures используют свои лимиты |
+| `--json` | Полный финальный AgentState; для demo — массив состояний |
+| `--trace-dir traces` | Локальный диагностический JSON на каждый запуск |
 
-`history` ограничена последними 12 записями по 1200 символов (исходная цель отдельно в `goal`). Для LLM формируется компактная проекция: последние 6 результатов, с сохранением последнего поиска, 8 заметок, статусы критериев и количество опущенных результатов. Для файла передаётся отрывок до 500 символов, для поиска — до 3 совпадений с короткими выдержками. Полные observations сохраняются локально в пределах одного запуска для итогового ответа. Это ограничение контекста LLM, а не гарантия фиксированного размера всего AgentState; общий объём зависит от max_steps и размеров результатов инструментов. Ранние результаты, кроме последнего поиска, могут быть опущены из контекста модели. 
+Пример проверки ошибки:
 
-Кэш работает только в пределах одного запуска и только для успешных вызовов read-only инструментов с теми же валидированными аргументами (включая значения по умолчанию). Разные параметры выполняются отдельно; математически эквивалентные выражения и разные написания путей не объединяются. Предполагается, что файлы не меняются во время выполнения задачи; принудительное обновление кэша пока не предусмотрено. Ошибки не кэшируются. `current_step` считает решения planning, включая reuse и уточнения; `max_steps` ограничивает эти решения, по умолчанию 5 (допустимо 1–100).
+```powershell
+python main.py --offline --goal "Посчитай 1/0" --json --trace-dir traces
+```
 
-`done_criteria` отслеживает успешное выполнение инструментов, а не смысловую проверку цели. Например, поиск без совпадений может успешно отработать, но это не подтверждает нахождение нужной информации. Полноценное семантическое result checking, динамическое перепланирование и постоянная память пока не реализованы.
+Ожидаемые ошибки задачи представлены структурированным состоянием; обычная команда может завершиться с exit code 0 при `tool_error`. Диагностические demo возвращают 1 при несовпадении с ожидаемым результатом; непредвиденные исключения CLI также возвращают 1. `--json` печатает JSON в stdout, логи идут в stderr.
 
 ## Инструменты
 
 | Tool | Input | Output |
 |---|---|---|
-| `calculator` | CalculatorInput | CalculatorOutput |
-| `read_local_file` | FileInput | FileOutput |
-| `text_search` | SearchInput | SearchOutput |
+| `calculator` | `expression` | Выражение и число |
+| `read_local_file` | `filename` | Имя, содержимое, признак усечения |
+| `text_search` | `query`, `max_results` (1–20, default 5) | Совпадения: файл, строка, текст |
 
-Реализация Day 2 не изменилась: AST без eval, локальные TXT/MD/CSV только из data/, лимит 64 000 байт и 12 000 символов вывода для чтения, поиск по подстроке. Интернет-поиска нет. Содержимое файлов может оказаться в state, локальных логах и в компактном контексте Groq. При включённом LangSmith данные могут отправляться в сервис трассировки. Не используй конфиденциальные документы. Offline отключает удалённую трассировку и LLM, но использует настоящий LangGraph и LangChain.
+`tools.py` регистрирует LangChain tools через `@tool`, `tool_schemas.py` определяет Pydantic-контракты, `tool_impl.py` содержит Python-реализацию. Калькулятор использует разрешённые AST-операции без `eval`. Чтение и поиск ограничены локальным `data/`, форматами TXT/MD/CSV и лимитами; чтение до 64 000 байт с выводом до 12 000 символов. Поиск по подстроке, не веб-поиск и не RAG.
 
-## Обновление и запуск (PowerShell)
+## Graph architecture
 
-Распакуй `agents_day05_update.zip` в существующий проект Agents поверх Day 4. Архив содержит только новые и изменённые файлы. Если есть свои изменения, сначала сравни их. `.env`, `.venv`, `.git` и остальные файлы не заменяются; новые зависимости и ключи не нужны. Опционально измени `LANGSMITH_PROJECT=agents-day05` в `.env`.
-
-```powershell
-python main.py --offline --demo
-python -m unittest discover -s tests -v
-python main.py --demo
+```mermaid
+flowchart TD
+    START --> planning
+    planning -->|valid action| acting
+    planning -->|clarify or planner error or limit| finalize
+    acting --> observation
+    observation -->|more steps and no stop reason| planning
+    observation -->|stop reason or plan ended| finalize
+    finalize --> END
 ```
 
-Проверка повтора:
+- `planning`: создаёт начальный план и критерии; выбирает следующий инструмент с учётом working memory. Live: structured output и native tool calling через LangChain.
+- `acting`: валидирует аргументы Pydantic, ищет результат в кэше либо вызывает LangChain tool; ошибки превращает в observation.
+- `observation`: обновляет evidence store, заметки, критерии и guardrails; conditional edge решает, продолжить ли выполнение.
+- `finalize`: собирает результаты, включая частичные, выставляет статус и stop reason, возвращает ответ.
 
-```powershell
-python main.py --offline --goal "Посчитай 2+2; затем посчитай 2+2; затем посчитай 3*4" --json
-```
+Узлы возвращают частичные обновления централизованного `AgentState`; LangGraph передаёт их дальше. `memory.with_snapshot` измеряет время узла и логирует состояние до/после. Внешний while-loop для исполнения агента не используется.
 
-Ожидается: `current_step=3`, `status=completed`, 2 observations, 2 записи tool_results, 3 notes, 3 met criteria, второй criterion `reused=true`, `observation_index=0`. В trace появляется `reuse`, в логах `tool_reuse`. В state_trace 10 снимков: три цикла planning → acting → observation и финализация. Без `--json` CLI печатает снимки в сокращённом виде и `Memory: real tool calls=2, reused=1`.
+## AgentState и Working Memory
 
-Проверка зависимости и лимита:
+| Поле | Назначение |
+|---|---|
+| `goal`, `plan`, `current_step`, `max_steps` | Цель, план и бюджет выполнения |
+| `next_action`, `pending_observation` | Текущее действие и временный результат |
+| `observations` | Полные результаты и ошибки, без дублирования кэшированных результатов |
+| `tool_results` | Индекс успешных вызовов по tool + валидированным аргументам |
+| `notes`, `history` | Компактные заметки и история |
+| `done_criteria` | pending/met/failed, ссылка на observation, reused |
+| `trace`, `state_trace` | События и снимки после узлов, включая latency и dispatch |
+| `tool_invocations`, `no_progress_streak` | Счётчики вызовов и повторов без новых результатов |
+| `status`, `stop_reason`, `stop_detail`, `final_answer` | Итог выполнения |
 
-```powershell
-python main.py --offline --goal "Найди LangGraph, затем прочитай найденный файл." --json
-python main.py --offline --goal "Посчитай 2+2; затем посчитай 3*4" --max-steps 1 --json
-python main.py --goal "Найди LangGraph, затем прочитай найденный файл." --json
-```
+Память существует только в рамках одного запуска; кэш работает для успешных read-only вызовов с одинаковыми валидированными аргументами. `notes` ограничены 8 заметками по 300 символов, `history` — 12 записей по 1200 символов. Контекст LLM включает до 6 результатов (с сохранением последнего поиска), отрывки файлов до 500 символов, до 3 совпадений поиска и статусы критериев. Полные observations хранятся локально, поэтому размер всего state не является константой.
 
-Первый сценарий использует filename из памяти поиска; второй возвращает `limit_reached` с первым критерием met и вторым pending. Третий проверяет Groq в live-режиме. Ошибки API не скрываются подменой на offline.
+## Demo и критерии приёмки
 
-## Day 5 — Guardrails и stopping logic
+`examples/goals.json` содержит 6 обычных задач. `examples/final_demo.json` дополнительно задаёт ожидаемые статусы, ответы, порядок инструментов, счётчики и критерии для 8 сценариев:
 
-`guardrails.py` содержит детерминированную политику остановки, не требует дополнительных вызовов Groq. Узел `acting` валидирует аргументы Pydantic до проверки кэша и вызова `tool.invoke`. Некорректные аргументы сохраняются как observation с ошибкой, но инструмент не вызывается. Исключения инструмента и некорректный выход также преобразуются в observation. Ошибка планировщика (включая отказ API после встроенных retry) завершает текущую задачу без скрытой подмены на offline. В ранее полученных результатах ничего не теряется.
-
-| status | stop_reason | Когда |
+| Сценарий | Ожидаемый итог | Tool calls / reuse |
 |---|---|---|
-| completed | plan_completed | Все запланированные шаги технически выполнены |
-| limit_reached | step_limit | Исчерпан бюджет шагов при оставшейся работе |
-| tool_error | bad_arguments | Pydantic отклонил аргументы до вызова |
-| tool_error | tool_error | Ошибка инструмента или его выхода |
-| loop_detected | no_progress | Два последовательных reuse без новых результатов, план ещё не закончен |
-| needs_clarification | clarification_required | Не хватает данных для очередного действия |
-| planner_error | planner_error | Ошибка получения или валидации плана/действия |
-| needs_clarification | incomplete_plan | Нет доказательства технического выполнения всех шагов |
+| 1250 + 875 | 2125, completed | 1 / 0 |
+| Прочитать report.txt | Содержимое файла, completed | 1 / 0 |
+| Найти LangGraph | report.txt:2, completed | 1 / 0 |
+| Найти и прочитать найденное | Поиск → чтение, completed | 2 / 0 |
+| Два вычисления | 2125, 4250, completed | 2 / 0 |
+| 2+2; 2+2; 3*4 | 4, 4 (reuse), 12, completed | 2 / 1 |
+| Два вычисления, лимит 1 | Частичный ответ, step_limit | 1 / 0 |
+| 1/0 | Обработанная ошибка, tool_error | 1 / 0 |
 
-Порядок проверки после observation: ошибка > завершение плана > step limit > отсутствие прогресса. Если последний шаг выполнен ровно на лимите, это `completed`, а не `limit_reached`. `recursion_limit=3*max_steps+5` сохраняется как дополнительный аварийный предел LangGraph.
+`acceptance.py` проверяет фактические поля state, фрагменты ответа, порядок инструментов, соответствие счётчиков trace, ссылки критериев на observations, отсутствие pending результата и финальный stop event. Это детерминированные acceptance-тесты, не универсальная проверка смысловой корректности произвольного запроса.
 
-Новые поля: `stop_reason`, `stop_detail`, `no_progress_streak`, `tool_invocations` (счётчик фактических попыток `invoke`, без reuse и отклонённых аргументов). Последнее событие trace — `stop` с кодом причины; снимки состояния содержат счётчик повторов и код остановки. `current_step` по-прежнему учитывает решения planning, а не только реальные вызовы инструментов.
+## Trace и диагностика
 
-Эвристика no-progress: первый cache hit разрешён, второй подряд при наличии оставшихся шагов завершает задачу. Новый вызов сбрасывает счётчик; в том числе выявляется чередование уже кэшированных действий A → B → A → B. Это консервативная защита, а не семантический анализ: легитимная серия повторно используемых результатов может остановиться преждевременно; разные аргументы с одинаковым смыслом не считаются одним вызовом. Порог `MAX_NO_PROGRESS=2` находится в guardrails.py. Даже если эвристика не распознала повтор, max_steps ограничивает выполнение. Автоматические retry инструментов и перепланирование не добавлены.
+В `docs/trace_examples/` находятся два полных локальных диагностических отчёта, созданных запуском настоящих функций узлов с mock-адаптерами LangChain, вызывающими реальные Python-инструменты. Они явно помечены `offline-node-fixture`: это не интеграционный запуск LangGraph и не облачные traces. См. [разбор двух трассировок](docs/trace_examples/README.md). Чтобы получить настоящие локальные traces LangGraph, выполни `python main.py --final-demo`; для облачных — live-команду с настроенным LangSmith. Экспорт компактный: он содержит всю последовательность событий и снимков, но может усекать содержимое инструмента; не предназначен для дословного воспроизведения LLM.
 
-### Сценарии guardrails
+| Failure mode | Диагностика / stop_reason |
+|---|---|
+| Неверные аргументы | Pydantic, bad_arguments, dispatch=rejected |
+| Деление на ноль / отсутствующий файл | tool_error, observation.ok=false |
+| Лимит | step_limit, незавершённые criteria |
+| Два последовательных reuse без новых результатов при оставшихся шагах | no_progress, loop_detected |
+| Нет файла по результату поиска | clarification_required |
+| Провайдер недоступен / некорректный план | planner_error; встроенные retry Groq не гарантируют успех |
+| Не все критерии выполнены | incomplete_plan |
+| LangSmith не доставил trace | Проверить конфигурацию и облачный интерфейс отдельно от результата задачи |
 
-```powershell
-python main.py --guardrails-demo
-python main.py --guardrails-demo --json
+Частичные результаты сохраняются. Завершение плана при точном достижении лимита считается успехом. Guardrail с двумя reuse — эвристика, которая способна остановить легитимные повторы. Непредвиденная ошибка вне штатного маршрута логируется; итоговый JSON в таком случае может отсутствовать.
+
+## Структура проекта
+
+```text
+main.py                  CLI
+settings.py              env / LangSmith
+graph.py                 StateGraph и запуск
+nodes.py                 Planning / Acting / Observation / Finalization
+planner.py, prompts.py   Offline и live planning
+schemas.py               AgentState и DTO
+memory.py                Working memory и state snapshots
+guardrails.py            Stopping policy
+observability.py         JSON reports
+acceptance.py            Итоговые проверки
+tools.py                 LangChain adapters
+tool_impl.py             Python business logic
+tool_schemas.py          Tool contracts
+data/                    Учебные файлы
+examples/                Demo fixtures
+docs/trace_examples/     Примеры trace и разбор
+tests/                   Unit и integration tests
+requirements.txt         Зависимости
+.env.example             Конфигурация без секретов
 ```
 
-Демонстрация принудительно offline, использует настоящий LangGraph при установленных зависимостях. Проверяет восемь случаев по ожидаемым stop_reason из examples/guardrails.json. При несовпадении возвращает ненулевой exit code. В JSON выводится массив результатов; проверки PASS/FAIL идут в лог.
+## Scope и ограничения
 
-```powershell
-python main.py --offline --goal "Посчитай 2+2; затем посчитай 2+2; затем посчитай 2+2; затем посчитай 3*4" --json
-python main.py --offline --goal "Посчитай 2+2; затем посчитай 1/0; затем посчитай 3*4" --json
-python main.py --offline --goal "Посчитай" --json
-```
+Один агент, три read-only инструмента, CLI; FastAPI не нужен для задания. Нет интернет-поиска, произвольного выполнения кода, записи файлов через tools, постоянной памяти, параллельных действий и динамического перепланирования. Offline понимает ограниченные шаблоны запросов; live зависит от качества плана, tool calls и доступности Groq. `done_criteria` отслеживают технический успех инструментов, а не семантическое достижение цели: поиск без совпадений может иметь `ok=true`. Финальный ответ собирается Python из observations, не является свободной генерацией LLM. Кэш предполагает, что файлы не меняются в рамках запуска. Облачная трассировка опциональна и требует отдельной проверки доставки.
 
-Первый — искусственный сценарий повторов: `loop_detected`, `no_progress_streak=2`, `current_step=3`, `tool_invocations=1`, последний критерий pending. Второй — `tool_error`, сохранён результат первого шага. Третий — `bad_arguments`, `tool_invocations=0`. В обычной демонстрации Day 4 с одним повтором результат остаётся `completed`.
+## История разработки
 
-## Файлы и тесты
+1. Agent skeleton: CLI, state, LangGraph.
+2. Tools: калькулятор, чтение, поиск, Pydantic.
+3. Planning: план и multi-step orchestration.
+4. Memory: notes, cache, done criteria, snapshots.
+5. Guardrails: step limit, errors, loop detection, stop reason.
+6. Observability: LangSmith config, timings, JSON export, diagnostics.
+7. Finalization: чистый README, acceptance suite, два полных диагностических примера и итоговые интеграционные тесты.
 
-Новые: `guardrails.py`, `examples/guardrails.json`, `tests/test_day05.py`. Обновлены `schemas.py`, `nodes.py`, `memory.py`, `graph.py`, `main.py`, `README.md`, `tests/test_day02.py`, `tests/test_day03.py` (ожидания расширенного финального state и stop event). Остальные файлы Day 1–4 не изменены.
-
-В среде подготовки запущено 67 unittest: 45 успешно, 22 пропущено из-за отсутствия LangGraph/LangChain. Из 16 новых тестов 12 модульных прошли (включая восемь сценариев в subtests), 4 интеграционных ожидают локального запуска. Модульный harness вызывает настоящие функции узлов и маршрутизации, но использует mock-адаптеры с реальной бизнес-логикой инструментов, не настоящий LangGraph. Groq и LangSmith не проверялись. На Windows возможен дополнительный пропуск теста симлинков при отсутствии разрешений.
+Проверка при сборке Day 7: 90 тестов обнаружено, 64 прошли, 26 пропущены из-за отсутствия LangGraph/LangChain в среде сборки. Все восемь acceptance fixtures проверены на изолированном harness функций узлов; настоящий LangGraph, запуск по README с установленными зависимостями и доставка в LangSmith должны быть подтверждены локально. LIVE-запуски предыдущих дней не заменяют проверку итоговой версии.

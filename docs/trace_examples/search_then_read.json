@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "run_id": "e9cc1b76-7747-458a-861c-29af535b0aa7",
+  "mode": "offline-node-fixture",
+  "scenario": "search_then_read",
+  "remote_tracing_enabled": false,
+  "goal": "Найди LangGraph, затем прочитай найденный файл.",
+  "plan": [
+    "Найди LangGraph",
+    "прочитай найденный файл."
+  ],
+  "outcome": "success",
+  "status": "completed",
+  "stop_reason": "plan_completed",
+  "stop_detail": null,
+  "elapsed_ms": 4.427,
+  "metrics": {
+    "steps": 2,
+    "max_steps": 5,
+    "tool_invocations": 2,
+    "reused": 0,
+    "criteria_met": 2,
+    "criteria_total": 2
+  },
+  "trace": [
+    {
+      "event": "plan",
+      "step": 0,
+      "detail": "[\"Найди LangGraph\", \"прочитай найденный файл.\"]"
+    },
+    {
+      "event": "action",
+      "step": 1,
+      "detail": "search: Поиск по локальным документам.; args={\"query\": \"LangGraph\"}"
+    },
+    {
+      "event": "observation",
+      "step": 1,
+      "detail": "{\"tool\": \"text_search\", \"ok\": true, \"result\": {\"query\": \"LangGraph\", \"match_count\": 1, \"matches\": [{\"filename\": \"report.txt\", \"line\": 2, \"text\": \"LangGraph управляет графом выполнения и общим состоянием агента.\"}], \"skipped_files\": 0}}"
+    },
+    {
+      "event": "action",
+      "step": 2,
+      "detail": "read_file: Прочитать первый найденный файл.; args={\"filename\": \"report.txt\"}"
+    },
+    {
+      "event": "observation",
+      "step": 2,
+      "detail": "{\"tool\": \"read_local_file\", \"ok\": true, \"result\": {\"filename\": \"report.txt\", \"excerpt\": \"Отчёт по учебному проекту Agents.\\nLangGraph управляет графом выполнения и общим состоянием агента.\\nLangChain предоставляет интерфейс инструментов и языковых моделей.\\nLangSmith позволяет наблюдать за выполнением и трассировкой.\", \"excerpt_truncated\": false, \"tool_truncated\": false}}"
+    },
+    {
+      "event": "stop",
+      "step": 2,
+      "detail": "plan_completed: Все шаги плана выполнены."
+    }
+  ],
+  "nodes": [
+    {
+      "elapsed_ms": 1.652,
+      "tool_invocations": 0,
+      "tool_dispatch": null,
+      "node": "planning",
+      "step": 1,
+      "status": "planned",
+      "observations": 0,
+      "tool_results": 0,
+      "notes": 0,
+      "last_note": null,
+      "criteria_met": 0,
+      "criteria_total": 2,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "search",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 1.084,
+      "tool_invocations": 1,
+      "tool_dispatch": "called",
+      "node": "acting",
+      "step": 1,
+      "status": "planned",
+      "observations": 0,
+      "tool_results": 0,
+      "notes": 0,
+      "last_note": null,
+      "criteria_met": 0,
+      "criteria_total": 2,
+      "pending_tool": "text_search",
+      "pending_reuse": false,
+      "next_action": "search",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 0.148,
+      "tool_invocations": 1,
+      "tool_dispatch": null,
+      "node": "observation",
+      "step": 1,
+      "status": "observed",
+      "observations": 1,
+      "tool_results": 1,
+      "notes": 1,
+      "last_note": "Шаг 1: Поиск LangGraph: совпадений 1; первый: report.txt:2",
+      "criteria_met": 1,
+      "criteria_total": 2,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "search",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 0.03,
+      "tool_invocations": 1,
+      "tool_dispatch": null,
+      "node": "planning",
+      "step": 2,
+      "status": "planned",
+      "observations": 1,
+      "tool_results": 1,
+      "notes": 1,
+      "last_note": "Шаг 1: Поиск LangGraph: совпадений 1; первый: report.txt:2",
+      "criteria_met": 1,
+      "criteria_total": 2,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "read_file",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 0.284,
+      "tool_invocations": 2,
+      "tool_dispatch": "called",
+      "node": "acting",
+      "step": 2,
+      "status": "planned",
+      "observations": 1,
+      "tool_results": 1,
+      "notes": 1,
+      "last_note": "Шаг 1: Поиск LangGraph: совпадений 1; первый: report.txt:2",
+      "criteria_met": 1,
+      "criteria_total": 2,
+      "pending_tool": "read_local_file",
+      "pending_reuse": false,
+      "next_action": "read_file",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 0.05,
+      "tool_invocations": 2,
+      "tool_dispatch": null,
+      "node": "observation",
+      "step": 2,
+      "status": "observed",
+      "observations": 2,
+      "tool_results": 2,
+      "notes": 2,
+      "last_note": "Шаг 2: Прочитан report.txt; 226 символов; truncated=False",
+      "criteria_met": 2,
+      "criteria_total": 2,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "read_file",
+      "no_progress_streak": 0,
+      "stop_reason": "plan_completed"
+    },
+    {
+      "elapsed_ms": 0.048,
+      "tool_invocations": 2,
+      "tool_dispatch": null,
+      "node": "finalize",
+      "step": 2,
+      "status": "completed",
+      "observations": 2,
+      "tool_results": 2,
+      "notes": 2,
+      "last_note": "Шаг 2: Прочитан report.txt; 226 символов; truncated=False",
+      "criteria_met": 2,
+      "criteria_total": 2,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "read_file",
+      "no_progress_streak": 0,
+      "stop_reason": "plan_completed"
+    }
+  ],
+  "criteria": [
+    {
+      "step": 1,
+      "status": "met",
+      "reused": false,
+      "observation_index": 0
+    },
+    {
+      "step": 2,
+      "status": "met",
+      "reused": false,
+      "observation_index": 1
+    }
+  ],
+  "provenance": "Executed actual instrumented node functions with mock LangChain adapters calling real Python tools; not a LangGraph runtime or LangSmith cloud trace.",
+  "acceptance": {
+    "passed": true,
+    "errors": []
+  },
+  "final_answer": "Шаг 1: Локальный поиск: LangGraph\nreport.txt:2: LangGraph управляет графом выполнения и общим состоянием агента.\n\nШаг 2: Файл report.txt:\nОтчёт по учебному проекту Agents.\nLangGraph управляет графом выполнения и общим состоянием агента.\nLangChain предоставляет интерфейс инструментов и языковых моделей.\nLangSmith позволяет наблюдать за выполнением и трассировкой."
+}

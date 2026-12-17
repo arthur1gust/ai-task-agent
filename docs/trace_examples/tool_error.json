@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "run_id": "b6d16e41-3f7b-40e7-b7a1-d7fa494951f1",
+  "mode": "offline-node-fixture",
+  "scenario": "tool_error",
+  "remote_tracing_enabled": false,
+  "goal": "Посчитай 1/0",
+  "plan": [
+    "Посчитай 1/0"
+  ],
+  "outcome": "error",
+  "status": "tool_error",
+  "stop_reason": "tool_error",
+  "stop_detail": null,
+  "elapsed_ms": 0.991,
+  "metrics": {
+    "steps": 1,
+    "max_steps": 5,
+    "tool_invocations": 1,
+    "reused": 0,
+    "criteria_met": 0,
+    "criteria_total": 1
+  },
+  "trace": [
+    {
+      "event": "plan",
+      "step": 0,
+      "detail": "[\"Посчитай 1/0\"]"
+    },
+    {
+      "event": "action",
+      "step": 1,
+      "detail": "calculate: Вычислить выражение.; args={\"expression\": \"1/0\"}"
+    },
+    {
+      "event": "observation",
+      "step": 1,
+      "detail": "{\"tool\": \"calculator\", \"ok\": false, \"result\": {\"error\": \"ZeroDivisionError: division by zero\"}}"
+    },
+    {
+      "event": "stop",
+      "step": 1,
+      "detail": "tool_error: Инструмент завершился ошибкой. Дальнейшие шаги отменены."
+    }
+  ],
+  "nodes": [
+    {
+      "elapsed_ms": 0.236,
+      "tool_invocations": 0,
+      "tool_dispatch": null,
+      "node": "planning",
+      "step": 1,
+      "status": "planned",
+      "observations": 0,
+      "tool_results": 0,
+      "notes": 0,
+      "last_note": null,
+      "criteria_met": 0,
+      "criteria_total": 1,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "calculate",
+      "no_progress_streak": 0,
+      "stop_reason": null
+    },
+    {
+      "elapsed_ms": 0.107,
+      "tool_invocations": 1,
+      "tool_dispatch": "called",
+      "node": "acting",
+      "step": 1,
+      "status": "planned",
+      "observations": 0,
+      "tool_results": 0,
+      "notes": 0,
+      "last_note": null,
+      "criteria_met": 0,
+      "criteria_total": 1,
+      "pending_tool": "calculator",
+      "pending_reuse": false,
+      "next_action": "calculate",
+      "no_progress_streak": 0,
+      "stop_reason": "tool_error"
+    },
+    {
+      "elapsed_ms": 0.034,
+      "tool_invocations": 1,
+      "tool_dispatch": null,
+      "node": "observation",
+      "step": 1,
+      "status": "tool_error",
+      "observations": 1,
+      "tool_results": 0,
+      "notes": 1,
+      "last_note": "Шаг 1: calculator: ошибка: ZeroDivisionError: division by zero",
+      "criteria_met": 0,
+      "criteria_total": 1,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "calculate",
+      "no_progress_streak": 0,
+      "stop_reason": "tool_error"
+    },
+    {
+      "elapsed_ms": 0.009,
+      "tool_invocations": 1,
+      "tool_dispatch": null,
+      "node": "finalize",
+      "step": 1,
+      "status": "tool_error",
+      "observations": 1,
+      "tool_results": 0,
+      "notes": 1,
+      "last_note": "Шаг 1: calculator: ошибка: ZeroDivisionError: division by zero",
+      "criteria_met": 0,
+      "criteria_total": 1,
+      "pending_tool": null,
+      "pending_reuse": false,
+      "next_action": "calculate",
+      "no_progress_streak": 0,
+      "stop_reason": "tool_error"
+    }
+  ],
+  "criteria": [
+    {
+      "step": 1,
+      "status": "failed",
+      "reused": false,
+      "observation_index": 0
+    }
+  ],
+  "provenance": "Executed actual instrumented node functions with mock LangChain adapters calling real Python tools; not a LangGraph runtime or LangSmith cloud trace.",
+  "acceptance": {
+    "passed": true,
+    "errors": []
+  },
+  "final_answer": "Шаг 1: Ошибка инструмента calculator: ZeroDivisionError: division by zero\n\nИнструмент завершился ошибкой. Дальнейшие шаги отменены."
+}

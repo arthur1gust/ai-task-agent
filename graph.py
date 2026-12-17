@@ -1,4 +1,6 @@
-"""LangGraph execution flow for Day 5: bounded execution and explicit stopping reasons."""
+"""LangGraph execution flow for the final mini-product: bounded execution with native LangSmith metadata."""
+from uuid import UUID, uuid4
+
 from langgraph.graph import END, START, StateGraph
 
 from nodes import acting, finalize, make_planning_node, observe, route_after_planning, route_after_observation
@@ -26,7 +28,14 @@ def initial_state(goal: str, max_steps: int = 5) -> AgentState:
     return state.model_copy(update={"history": [{"role": "user", "content": state.goal}]})
 
 
-def run_agent(graph, goal: str, max_steps: int = 5) -> AgentState:
+def run_agent(graph, goal: str, max_steps: int = 5, *, run_id: UUID | None = None,
+              mode: str = "unspecified", scenario: str = "custom") -> AgentState:
     state = initial_state(goal, max_steps)
-    result = graph.invoke(state.model_dump(), config={"run_name": "agents-day05", "recursion_limit": 3 * max_steps + 5})
+    run_id = run_id or uuid4()
+    result = graph.invoke(state.model_dump(), config={
+        "run_name": "ai-task-agent", "run_id": run_id,
+        "tags": ["agents", "day07", mode],
+        "metadata": {"agent_run_id": str(run_id), "mode": mode, "scenario": scenario},
+        "recursion_limit": 3 * max_steps + 5,
+    })
     return AgentState.model_validate(result)
